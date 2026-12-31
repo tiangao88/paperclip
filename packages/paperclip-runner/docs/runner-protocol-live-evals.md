@@ -661,6 +661,17 @@ billable usage. These receipt corrections also apply to non-eval ACPX sessions.
 The durable redactor preserves these known numeric token-counter fields;
 string/object values under the same names remain redacted as sensitive data.
 
+For new Codex ACP sessions using a custom Responses gateway, the bundled bridge
+can include a provider-reported USD amount in the terminal prompt receipt. The
+gateway must provide `response.usage_metadata.amount` as a decimal string and
+`response.usage.currency` as `USD`. The bridge deduplicates response IDs and
+checks the per-call counters against Codex's turn totals. Runner ties that
+receipt to the active prompt and submits the single turn delta through existing
+accounting. If any price is unavailable, no price is invented. Existing saved
+sessions remain readable; a session without the raw completion feed keeps its
+previous accounting behavior. The bridge does not request that feed while
+app-server stdout debug logging is enabled.
+
 Grok 1.0.13 reports whole-prompt usage in `session/prompt` response
 `_meta.usage`. The sibling `_meta` counters describe only the last model call.
 Runner binds the nested receipt to the outbound JSON-RPC request and session,

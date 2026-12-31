@@ -3,6 +3,7 @@ import { admitAcpxSessionContext } from "./session-context-admission.js";
 import { createKimiInstructionAdmission } from "./kimi-instructions.js";
 import { kimiReadOnlyPermissionAllowed } from "./kimi-config.js";
 import { createGrokPromptUsageCollector } from "./grok-usage.js";
+import { createCodexGatewayPromptUsageCollector } from "./codex-gateway-usage.js";
 import { resolveGrokDisableWebSearch } from "./grok-web-search.js";
 import { resolveGrokEffort, createGrokEffortAdmission } from "./grok-effort.js";
 import { createGrokSessionOpenGuard } from "./grok-session-rules.js";
@@ -374,7 +375,8 @@ export async function openQualifiedAcpxRuntime(
   const extensionProfile = ACPX_CAPABILITY_PROFILES[options.profile.agent];
   const extensionRequests = new Set(extensionProfile.extensionRequests);
   const extensionNotifications = new Set(extensionProfile.extensionNotifications);
-  const promptUsage = options.profile.agent === "grok" ? createGrokPromptUsageCollector() : undefined;
+  const promptUsage = options.profile.agent === "grok" ? createGrokPromptUsageCollector()
+    : options.profile.agent === "codex" ? createCodexGatewayPromptUsageCollector() : undefined;
   const promptReceipts = createAcpxPromptReceiptCollector(options.profile.agent);
   const providerCycleTurn: { active: AcpxRuntimeExtensionTurn | null } = { active: null };
   const permissionReplies = createAcpxPermissionReplyConfirmations();

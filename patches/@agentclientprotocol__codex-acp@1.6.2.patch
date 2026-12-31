@@ -13,7 +13,81 @@ diff --git a/package.json b/package.json
 diff --git a/dist/index.js b/dist/index.js
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -25341,7 +25341,7 @@
+@@ -22138,6 +22138,72 @@ function toPromptUsage(tokenCount) {
+   };
+ }
+-
++
++// Settle only a complete prompt. Raw model receipts are scoped to this prompt's
++// turns, deduplicated by response ID, and cross-checked against Codex counters.
++function paperclipCodexPromptAccounting(sessionState) {
++  const keys = ["inputTokens", "cachedInputTokens", "outputTokens", "reasoningOutputTokens", "totalTokens"];
++  const turns = new Map();
++  const responses = new Map();
++  let invalid = false;
++  const valid = (value) => value != null && keys.every((key) => Number.isSafeInteger(value[key]) && value[key] >= 0)
++    && value.cachedInputTokens <= value.inputTokens && value.totalTokens === value.inputTokens + value.outputTokens;
++  const zero = () => Object.fromEntries(keys.map((key) => [key, 0]));
++  const add = (a, b) => { for (const key of keys) a[key] += b[key]; };
++  return {
++    observe(event) {
++      const { threadId, turnId } = event.params ?? {};
++      if (threadId !== sessionState.sessionId || !turnId || turnId !== sessionState.currentTurnId) return;
++      if (event.method === "thread/tokenUsage/updated") {
++        const { total, last } = event.params.tokenUsage ?? {};
++        if (!valid(total) || !valid(last) || keys.some((key) => total[key] < last[key])) { invalid = true; return; }
++        const turn = turns.get(turnId) ?? { baseline: Object.fromEntries(keys.map((key) => [key, total[key] - last[key]])) };
++        turn.total = total;
++        turns.set(turnId, turn);
++      } else if (event.method === "rawResponse/completed") {
++        const { responseId, usage, usageMetadata } = event.params;
++        if (typeof responseId !== "string" || responseId.length === 0 || responseId.length > 256 || !valid(usage)) { invalid = true; return; }
++        // Codex exposes the upstream response's `usage` as metadata. Do not
++        // infer USD from the presence of a number, nor retain arbitrary metadata.
++        const amount = usageMetadata?.metadata?.currency === "USD" && typeof usageMetadata.amount === "string"
++          && /^(?:0|[1-9]\d{0,5})(?:\.\d{1,9})?$/.test(usageMetadata.amount) ? usageMetadata.amount : null;
++        const receipt = { turnId, usage: Object.fromEntries(keys.map((key) => [key, usage[key]])), amount };
++        const existing = responses.get(responseId);
++        if (existing) { if (JSON.stringify(existing) !== JSON.stringify(receipt)) invalid = true; return; }
++        if (responses.size >= 2048) { invalid = true; return; }
++        responses.set(responseId, receipt);
++      }
++    },
++    finish(sessionId, promptId) {
++      if (invalid || !responses.size || !turns.has(promptId)) return null;
++      const sums = new Map();
++      let units = 0n;
++      let priced = true;
++      for (const { turnId, usage, amount } of responses.values()) {
++        if (!turns.has(turnId)) return null;
++        const sum = sums.get(turnId) ?? zero();
++        add(sum, usage);
++        sums.set(turnId, sum);
++        if (amount === null) priced = false;
++        else {
++          const [whole, fraction = ""] = amount.split(".");
++          units += BigInt(whole) * 1000000000n + BigInt(fraction.padEnd(9, "0"));
++        }
++      }
++      const full = zero();
++      for (const [turnId, { baseline, total }] of turns) {
++        const sum = sums.get(turnId);
++        if (!valid(sum) || keys.some((key) => total[key] - baseline[key] !== sum[key])) return null;
++        add(full, sum);
++      }
++      if (!valid(full)) return null;
++      const cost = priced && units <= BigInt(Number.MAX_SAFE_INTEGER)
++        ? { amount: `${units / 1000000000n}.${String(units % 1000000000n).padStart(9, "0")}`, currency: "USD" }
++        : undefined;
++      return { usage: toPromptUsage(toTokenCount(full)), receipt: { sessionId, promptId, ...(cost ? { cost } : {}) } };
++    }
++  };
++}
++
+ // node_modules/diff/libesm/util/string.js
+ function hasOnlyWinLineEndings(string4) {
+   return string4.includes("\r\n") && !string4.startsWith("\n") && !string4.match(/[^\r]\n/);
+@@ -25341,7 +25407,7 @@ var CodexElicitationHandler = class {
    async handleElicitation(params) {
      try {
        const context = this.createMcpElicitationContext(params);
@@ -22,7 +96,7 @@ diff --git a/dist/index.js b/dist/index.js
          const response2 = await this.connection.request(
            methods.client.elicitation.create,
            this.buildElicitationRequest(params, context),
-@@ -25563,7 +25563,7 @@
+@@ -25563,9 +25629,9 @@ var CodexElicitationHandler = class {
              toolCall: {
                toolCallId: context.correlatedCallId,
                kind: "execute",
@@ -32,7 +106,11 @@ diff --git a/dist/index.js b/dist/index.js
                // content: [messageContent],   — omitted: already rendered via item/started
 -              // rawInput: { ... }            — omitted: same reason
              },
-@@ -26988,4 +26988,18 @@
+             _meta: { is_mcp_tool_approval: true },
+             options
+@@ -26986,6 +27052,20 @@ var DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
+ var SUPPORTED_GATEWAY_PROTOCOLS = {
+   openai: "responses"
  };
 +function paperclipBaseInstructions(request) {
 +  if (process.env.PAPERCLIP_ACPX_ISOLATED_CONTEXT !== "1" && process.env.PAPERCLIP_RUNNER_HOME_MODE !== "preconfigured") return void 0;
@@ -51,7 +129,7 @@ diff --git a/dist/index.js b/dist/index.js
  var CodexAcpClient = class {
    codexClient;
    config;
-@@ -27288,6 +27297,7 @@
+@@ -27288,6 +27368,7 @@ var CodexAcpClient = class {
      const response = await this.codexClient.threadResume({
        config: await this.createSessionConfig(request.cwd, additionalDirectories, request.mcpServers ?? []),
        cwd: request.cwd,
@@ -59,7 +137,7 @@ diff --git a/dist/index.js b/dist/index.js
        modelProvider: await this.getResumeModelProvider(),
        threadId: request.sessionId
      });
-@@ -27310,6 +27320,7 @@
+@@ -27310,6 +27391,7 @@ var CodexAcpClient = class {
      const response = await this.codexClient.threadResume({
        config: await this.createSessionConfig(request.cwd, additionalDirectories, request.mcpServers ?? []),
        cwd: request.cwd,
@@ -67,14 +145,18 @@ diff --git a/dist/index.js b/dist/index.js
        modelProvider: await this.getResumeModelProvider(),
        threadId: request.sessionId
      });
-@@ -27337,5 +27348,6 @@
+@@ -27337,6 +27419,9 @@ var CodexAcpClient = class {
      const response = await this.codexClient.threadStart({
        config: await this.createSessionConfig(request.cwd, additionalDirectories, request.mcpServers),
        modelProvider: this.getModelProvider(),
 +      baseInstructions: paperclipBaseInstructions(request),
++      // The app-server debug logger records raw stdout; do not broaden that log.
++      ...(this.gatewayConfig && !process.env.APP_SERVER_LOGS ? { experimentalRawEvents: true } : {}),
        cwd: request.cwd
      });
-@@ -27437,5 +27449,12 @@
+     const codexModels = await this.fetchAvailableModels();
+@@ -27436,6 +27521,13 @@ var CodexAcpClient = class {
+     });
      const mergedConfig = {
        ...mergeGatewayConfig(this.config, this.gatewayConfig),
 +      ...(process.env.PAPERCLIP_ACPX_ISOLATED_CONTEXT === "1" ? {
@@ -87,7 +169,7 @@ diff --git a/dist/index.js b/dist/index.js
        projects: Object.fromEntries(sessionRoots.map((root) => [root, {
          trust_level: "trusted"
        }]))
-@@ -27449,7 +27468,7 @@
+@@ -27449,7 +27541,7 @@ var CodexAcpClient = class {
        server: mcp
      }));
      let serversToConfigure = requestedServers;
@@ -96,8 +178,7 @@ diff --git a/dist/index.js b/dist/index.js
        const existingNames = await this.getConfigMcpServerNames(projectPath);
        serversToConfigure = requestedServers.filter((mcp) => !existingNames.has(mcp.name));
      }
-@@ -27483,14 +27502,15 @@
-   async refreshSkills(cwd, additionalRoots) {
+@@ -27484,13 +27576,14 @@ var CodexAcpClient = class {
      if (!cwd) {
        return;
      }
@@ -114,7 +195,7 @@ diff --git a/dist/index.js b/dist/index.js
        forceReload: true
      });
    }
-@@ -27600,7 +27624,7 @@
+@@ -27599,7 +27692,7 @@ var CodexAcpClient = class {
        threadId: request.sessionId,
        input,
        approvalPolicy: agentMode.approvalPolicy,
@@ -123,7 +204,7 @@ diff --git a/dist/index.js b/dist/index.js
        summary: disableSummary ? "none" : "auto",
        effort,
        model: modelId.model,
-@@ -30595,6 +30614,9 @@
+@@ -30613,6 +30706,9 @@ var CodexAcpServer = class _CodexAcpServer {
                updatedGoal
              );
            }
@@ -133,3 +214,34 @@ diff --git a/dist/index.js b/dist/index.js
          } else if (methodRequest.params.action === "pause") {
            const goal = await this.runWithProcessCheck(() => this.codexAcpClient.setGoalStatus(sessionState.sessionId, "paused"));
            if (this.goalPublishIsCurrent(sessionState, sessionGeneration)) {
+@@ -32148,6 +32244,7 @@ Check ${configPath} and project .codex directories, especially their config.toml
+     let recoverableSessionFailure = sessionState.sessionFailure;
+     sessionState.currentTurnId = null;
+     sessionState.lastTokenUsage = null;
++    const promptAccounting = paperclipCodexPromptAccounting(sessionState);
+     const activePrompt = this.trackActivePrompt(params.sessionId);
+     let pendingTurnStart = null;
+     const ensurePendingTurnStart = () => {
+@@ -32196,6 +32293,7 @@ Check ${configPath} and project .codex directories, especially their config.toml
+             return;
+           }
+           const completesActiveTurn = event.method === "turn/completed" && event.params.turn.id === sessionState.currentTurnId;
++          promptAccounting.observe(event);
+           await elicitationHandler.handleNotification(event);
+           await promptEventHandler.handleNotification(event);
+           if (completesActiveTurn) {
+@@ -32453,10 +32551,12 @@ Check ${configPath} and project .codex directories, especially their config.toml
+         sessionState,
+         this.createPromptFallbackTitle(params.prompt)
+       );
++      const accounting = turnCompleted.turn.status === "completed"
++        ? promptAccounting.finish(params.sessionId, turnCompleted.turn.id) : null;
+       return {
+         stopReason: "end_turn",
+-        usage: this.buildPromptUsage(sessionState.lastTokenUsage),
+-        _meta: this.buildQuotaMeta(sessionState)
++        usage: accounting?.usage ?? this.buildPromptUsage(sessionState.lastTokenUsage),
++        _meta: { ...this.buildQuotaMeta(sessionState), ...(accounting ? { paperclipCodexUsage: accounting.receipt } : {}) }
+       };
+     } catch (err) {
+       logger.error(`Prompt for session ${params.sessionId} failed`, err);

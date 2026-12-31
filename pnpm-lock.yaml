@@ -39,7 +39,7 @@ patchedDependencies:
     hash: wnht4big7mwol7j2skbsa5mefq
     path: patches/@agentclientprotocol__claude-agent-acp@0.73.0.patch
   '@agentclientprotocol/codex-acp@1.6.2':
-    hash: bvbb42pki4fievxllq5kgmahxa
+    hash: is4fehhhcx6jabdou6xxjf6epe
     path: patches/@agentclientprotocol__codex-acp@1.6.2.patch
   '@chat-adapter/discord@4.39.0':
     hash: nywlhls7dd4npegrgax7jqdbxa
@@ -240,7 +240,7 @@ importers:
     dependencies:
       '@agentclientprotocol/codex-acp':
         specifier: ^1.6.2
-        version: 1.6.2(patch_hash=bvbb42pki4fievxllq5kgmahxa)
+        version: 1.6.2(patch_hash=is4fehhhcx6jabdou6xxjf6epe)
       '@paperclipai/adapter-utils':
         specifier: workspace:*
         version: link:../../adapter-utils
@@ -543,7 +543,7 @@ importers:
         version: 0.73.0(patch_hash=wnht4big7mwol7j2skbsa5mefq)(@anthropic-ai/sdk@0.129.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))
       '@agentclientprotocol/codex-acp':
         specifier: 1.6.2
-        version: 1.6.2(patch_hash=bvbb42pki4fievxllq5kgmahxa)
+        version: 1.6.2(patch_hash=is4fehhhcx6jabdou6xxjf6epe)
       '@agentclientprotocol/sdk':
         specifier: 1.9.0
         version: 1.9.0(zod@4.6.7)
@@ -936,7 +936,7 @@ importers:
         version: 0.73.0(patch_hash=wnht4big7mwol7j2skbsa5mefq)(@anthropic-ai/sdk@0.129.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))
       '@agentclientprotocol/codex-acp':
         specifier: 1.6.2
-        version: 1.6.2(patch_hash=bvbb42pki4fievxllq5kgmahxa)
+        version: 1.6.2(patch_hash=is4fehhhcx6jabdou6xxjf6epe)
       '@agentclientprotocol/sdk':
         specifier: 1.9.0
         version: 1.9.0(zod@4.6.7)
@@ -9686,7 +9686,7 @@ snapshots:
       - '@anthropic-ai/sdk'
       - '@modelcontextprotocol/sdk'
 
-  '@agentclientprotocol/codex-acp@1.6.2(patch_hash=bvbb42pki4fievxllq5kgmahxa)':
+  '@agentclientprotocol/codex-acp@1.6.2(patch_hash=is4fehhhcx6jabdou6xxjf6epe)':
     dependencies:
       '@agentclientprotocol/sdk': 1.4.0(zod@4.6.7)
       '@openai/codex': 0.177.4
