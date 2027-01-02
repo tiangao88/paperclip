@@ -17,7 +17,7 @@ http.createServer(async (req, res) => {
   const request = ++calls;
   const call = request - 1;
   console.log("fixture call", call, body.model);
-  if (call > 2) { res.writeHead(400); return res.end(); }
+  if (call > (process.env.FIXTURE_MANAGED_SESSION === "1" ? 3 : 2)) { res.writeHead(400); return res.end(); }
   const id = "resp_fixture_" + call;
   const item = call === 1
     ? { id: "fc_fixture", type: "function_call", status: "completed", call_id: "call_fixture", name: "fixture_read_only", arguments: "{}" }
