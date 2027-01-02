@@ -13,6 +13,24 @@ diff --git a/package.json b/package.json
 diff --git a/dist/index.js b/dist/index.js
 --- a/dist/index.js
 +++ b/dist/index.js
+@@ -22068,7 +22068,15 @@
+ // src/CodexJsonRpcConnection.ts
+ function startCodexConnection(codexPath, env) {
+-  const spawnEnv = env ?? process.env;
++  const spawnEnv = { ...(env ?? process.env) };
++  // The companion Codex build emits only sanitized USD receipts on this pipe.
++  // Never enable it while the app-server debug logger captures raw stdout.
++  delete spawnEnv.CODEX_ACP_RESPONSE_ACCOUNTING;
++  if (!process.env.APP_SERVER_LOGS) spawnEnv.CODEX_ACP_RESPONSE_ACCOUNTING = "1";
++
+   let codex;
+-  if (codexPath) {
++  const appServerPath = spawnEnv.PAPERCLIP_CODEX_ACP_APP_SERVER;
++  if (!codexPath && appServerPath) {
++    codex = spawn(appServerPath, [], { env: spawnEnv });
++  } else if (codexPath) {
+     codex = process.platform === "win32" ? spawn(`"${codexPath}" app-server`, { shell: true, env: spawnEnv }) : spawn(codexPath, ["app-server"], { env: spawnEnv });
+   } else {
 @@ -22138,6 +22138,72 @@ function toPromptUsage(tokenCount) {
    };
  }

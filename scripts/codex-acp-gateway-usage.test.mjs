@@ -56,3 +56,37 @@ test("does not settle missing or conflicting completion records", () => {
   assert.equal(replay({ secondRaw: null }), null);
   assert.equal(replay({ extra: raw("response-1", first, "0.014") }), null);
 });
+
+test("a zero-token response without a verified cost prevents partial pricing", () => {
+  const extra = raw("response-3", tokens(0, 0), undefined);
+  const result = replay({ extra });
+  assert.equal(result.usage.totalTokens, 338);
+  assert.equal(result.receipt.cost, undefined);
+});
+
+test("enables response accounting only on the ACP child, never with raw debug logs", () => {
+  const from = source.indexOf("function startCodexConnection(");
+  const to = source.indexOf("\n  attachLogs(codex);", from);
+  assert.ok(from >= 0 && to > from);
+  const run = (logFlag, codexPath, appServerPath) => {
+    const process = { platform: "linux", env: { APP_SERVER_LOGS: logFlag, CODEX_ACP_RESPONSE_ACCOUNTING: "1" } };
+    const original = { FIXTURE_KEY: "fixture", CODEX_ACP_RESPONSE_ACCOUNTING: "external", PAPERCLIP_CODEX_ACP_APP_SERVER: appServerPath };
+    const launcher = source.slice(from, to).replace("import.meta.url", '"file:///fixture/acp.js"');
+    const connection = runInNewContext(launcher + "\nreturn codex;\n}\nstartCodexConnection", {
+      process, spawn: (bin, args, { env }) => ({ bin, args, env }),
+    });
+    const result = connection(codexPath, original);
+    assert.equal(result.env.FIXTURE_KEY, "fixture");
+    assert.equal(original.CODEX_ACP_RESPONSE_ACCOUNTING, "external");
+    return result;
+  };
+  const explicit = run(undefined, "/fixture/codex", "/fixture/companion");
+  assert.equal(explicit.bin, "/fixture/codex");
+  assert.equal(explicit.args[0], "app-server");
+  assert.equal(explicit.env.CODEX_ACP_RESPONSE_ACCOUNTING, "1");
+  const companion = run(undefined, undefined, "/fixture/companion");
+  assert.equal(companion.bin, "/fixture/companion");
+  assert.equal(companion.args.length, 0);
+  assert.equal(companion.env.CODEX_ACP_RESPONSE_ACCOUNTING, "1");
+  assert.equal(run("/fixture/debug", undefined, "/fixture/companion").env.CODEX_ACP_RESPONSE_ACCOUNTING, undefined);
+});

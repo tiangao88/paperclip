@@ -1,0 +1,53 @@
+diff --git a/codex-rs/app-server/src/request_processors/thread_lifecycle.rs b/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
+index 4f4e8ec..a1728e9 100644
+--- a/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
++++ b/codex-rs/app-server/src/request_processors/thread_lifecycle.rs
+@@ -551,7 +551,7 @@ async fn start_listener(
+                     }
+                 }
+                 event = conversation.next_event() => {
+-                    let event = match event {
++                    let mut event = match event {
+                         Ok(event) => event,
+                         Err(err) => {
+                             tracing::warn!("thread.next_event() failed with: {err}");
+@@ -578,12 +578,33 @@ async fn start_listener(
+                             .then(|| thread_state.turn_summaries.get(&event.id).cloned().unwrap_or_default());
+                         (thread_state.experimental_raw_events, terminal)
+                     };
+-                    if matches!(
+-                        &event.msg,
+-                        EventMsg::RawResponseItem(_) | EventMsg::RawResponseCompleted(_) | EventMsg::PrivateSessionEvent(_)
+-                    ) && !raw_events_enabled
+-                    {
+-                        continue;
++                    if !raw_events_enabled {
++                        match &mut event.msg {
++                            EventMsg::RawResponseCompleted(completed)
++                                if std::env::var("CODEX_ACP_RESPONSE_ACCOUNTING").as_deref() == Ok("1") =>
++                            {
++                                // The isolated ACP child needs billing receipts for resumed
++                                // turns, not raw response items or other upstream metadata.
++                                completed.usage_metadata = completed.usage_metadata.take().and_then(|mut usage| {
++                                    let currency = usage.metadata.as_ref()
++                                        .and_then(|value| value.get("currency"))
++                                        .and_then(serde_json::Value::as_str);
++                                    let amount = usage.amount.as_deref()?;
++                                    if currency != Some("USD")
++                                        || amount.len() > 16
++                                        || !amount.bytes().all(|byte| byte.is_ascii_digit() || byte == b'.')
++                                    {
++                                        return None;
++                                    }
++                                    usage.metadata = Some(serde_json::json!({ "currency": "USD" }));
++                                    Some(usage)
++                                });
++                            }
++                            EventMsg::RawResponseItem(_)
++                            | EventMsg::RawResponseCompleted(_)
++                            | EventMsg::PrivateSessionEvent(_) => continue,
++                            _ => {}
++                        }
+                     }
+                     let subscribed_connection_ids = thread_state_manager
+                         .subscribed_connection_ids(conversation_id)
