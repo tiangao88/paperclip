@@ -27,9 +27,10 @@ and verified V8 artifacts from the Codex `setup-rusty-v8` release action. If
 Cargo rejects the tag's lockfile, run `cargo update --workspace` and review
 the lockfile diff in the disposable build before running
 `cargo build --locked -p codex-app-server --bin codex-app-server`.
-Set `PAPERCLIP_CODEX_ACP_APP_SERVER` to the standalone companion binary.
-The patched ACP package invokes it directly, while an explicit `CODEX_PATH`
-still takes precedence. Run the bridge tests with
+The patched ACP package invokes the standalone companion at
+`/opt/paperclip-acp/codex-app-server` when packaged there. For testing it
+elsewhere, set `PAPERCLIP_CODEX_ACP_APP_SERVER` on the ACP process. An
+explicit `CODEX_PATH` still takes precedence. Run the bridge tests with
 `node --test scripts/codex-acp-gateway-usage.test.mjs` after installing the
 patched dependencies, or set `CODEX_ACP_TEST_ENTRY` to an already patched ACP
 bundle.

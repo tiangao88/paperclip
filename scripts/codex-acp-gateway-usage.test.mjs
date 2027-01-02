@@ -68,12 +68,12 @@ test("enables response accounting only on the ACP child, never with raw debug lo
   const from = source.indexOf("function startCodexConnection(");
   const to = source.indexOf("\n  attachLogs(codex);", from);
   assert.ok(from >= 0 && to > from);
-  const run = (logFlag, codexPath, appServerPath) => {
+  const run = (logFlag, codexPath, appServerPath, packaged = false) => {
     const process = { platform: "linux", env: { APP_SERVER_LOGS: logFlag, CODEX_ACP_RESPONSE_ACCOUNTING: "1" } };
     const original = { FIXTURE_KEY: "fixture", CODEX_ACP_RESPONSE_ACCOUNTING: "external", PAPERCLIP_CODEX_ACP_APP_SERVER: appServerPath };
     const launcher = source.slice(from, to).replace("import.meta.url", '"file:///fixture/acp.js"');
     const connection = runInNewContext(launcher + "\nreturn codex;\n}\nstartCodexConnection", {
-      process, spawn: (bin, args, { env }) => ({ bin, args, env }),
+      process, fs: { existsSync: () => packaged }, spawn: (bin, args, { env }) => ({ bin, args, env }),
     });
     const result = connection(codexPath, original);
     assert.equal(result.env.FIXTURE_KEY, "fixture");
@@ -88,5 +88,6 @@ test("enables response accounting only on the ACP child, never with raw debug lo
   assert.equal(companion.bin, "/fixture/companion");
   assert.equal(companion.args.length, 0);
   assert.equal(companion.env.CODEX_ACP_RESPONSE_ACCOUNTING, "1");
+  assert.equal(run(undefined, undefined, undefined, true).bin, "/opt/paperclip-acp/codex-app-server");
   assert.equal(run("/fixture/debug", undefined, "/fixture/companion").env.CODEX_ACP_RESPONSE_ACCOUNTING, undefined);
 });

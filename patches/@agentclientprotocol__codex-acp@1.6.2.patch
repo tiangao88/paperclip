@@ -13,7 +13,7 @@ diff --git a/package.json b/package.json
 diff --git a/dist/index.js b/dist/index.js
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -22068,7 +22068,15 @@
+@@ -22068,7 +22068,17 @@
  // src/CodexJsonRpcConnection.ts
  function startCodexConnection(codexPath, env) {
 -  const spawnEnv = env ?? process.env;
@@ -25,7 +25,9 @@ diff --git a/dist/index.js b/dist/index.js
 +
    let codex;
 -  if (codexPath) {
-+  const appServerPath = spawnEnv.PAPERCLIP_CODEX_ACP_APP_SERVER;
++  const packagedAppServer = "/opt/paperclip-acp/codex-app-server";
++  const appServerPath = spawnEnv.PAPERCLIP_CODEX_ACP_APP_SERVER ||
++    (fs.existsSync(packagedAppServer) ? packagedAppServer : undefined);
 +  if (!codexPath && appServerPath) {
 +    codex = spawn(appServerPath, [], { env: spawnEnv });
 +  } else if (codexPath) {
